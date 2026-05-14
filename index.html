@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Pro Cube Timer</title>
+    <script src="https://cdn.tailwindcss.com">
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js">
+    </script>
+    <style>
+        :root {
+            --bg: #0f0f0f;
+            --surface: #1a1a1a;
+            --surface2: #222;
+            --text: #e0e0e0;
+            --text2: #aaa;
+            --accent: #4ade80;
+            --accent2: #f87171;
+            --warn: #fbbf24;
+            --border: #333;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            user-select: none;
+            touch-action: manipulation;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            min-height: 100vh;
+            min-height: 100dvh;
+        }
+
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        @media (orientation: landscape) {
+            .app-container {
+                flex-direction: row;
+            }
+            .portrait-warning {
+                display: none !important;
+            }
+        }
+
+        @media (orientation: portrait) {
+            .landscape-content {
+                display: none !important;
+            }
+            .portrait-warning {
+                display: flex !important;
+            }
+        }
+
+        .portrait-warning {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: var(--bg);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            flex-direction: column;
+            gap: 1rem;
+            padding: 2rem;
+        }
+
+        .timer-display {
+            font-variant-numeric: tabular-nums;
+            font-feature-settings: "tnum";
+            letter-spacing: -0.02em;
+            transition: color 0.15s;
+        }
+
+        .timer-ready {
+            color: #4ade80 !important;
+            text-shadow: 0 0 40px rgba(74, 222, 128, 0.6);
+        }
+        .timer-inspection {
+            color: #fbbf24 !important;
+        }
+        .timer-running {
+            color: #ffffff !important;
+        }
+
+        .btn-touch {
+            transition: transform 0.08s, background 0.15s;
+        }
+        .btn-touch:active {
+            transform: scale(0.94);
+        }
+
+        .session-row {
+            transition: background 0.2s;
+            border-radius: 6px;
+            padding: 4px 8px;
+            margin: 2px 0;
+        }
+        .session-row.best {
+            color: #4ade80;
+            font-weight: 700;
+            background: rgba(74, 222, 128, 0.12);
+        }
+        .session-row.worst {
+            color: #f87171;
+            font-weight: 700;
+            background: rgba(248, 113, 113, 0.12);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+        .modal {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            max-width: 600px;
+            width: 90%;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+        }
+
+        .scrollbar-thin::-webkit-scrollbar {
+            width: 4px;
+        }
+        .scrollbar-thin::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .scrollbar-thin::-webkit-scrollbar-thumb {
+            background: #444;
+            border-radius: 4px;
+        }
+
+        #stackLeft,
+        #stackRight {
+            transition: background 0.1s, box-shadow 0.1s;
+            user-select: none;
+        }
+        #stackLeft.pressed,
+        #stackRight.pressed {
+            background: #1e3a2f !important;
+            box-shadow: inset 0 0 30px rgba(74, 222, 128, 0.3);
+        }
+        #stackLeft.ready,
+        #stackRight.ready {
+            background: #14532d !important;
+            box-shadow: inset 0 0 50px rgba(74, 222, 128, 0.6);
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #444;
+            transition: .3s;
+            border-radius: 24px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+        }
+        input:checked+.slider {
+            background-color: #4ade80;
+        }
+        input:checked+.slider:before {
+            transform: translateX(20px);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="portrait-warning">
+        <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <p class="text-xl font-semibold text-yellow-400">Veuillez tourner votre écran</p>
+        <p class="text-gray-400">Cette application est optimisée pour le mode paysage.</p>
+    </div>
+
+    <div class="app-container landscape-content">
+        <!-- LEFT PANEL -->
+        <div class="flex-shrink-0 w-full lg:w-56 bg-[#141414] border-r border-[#2a2a2a] flex flex-col p-3 overflow-y-auto scrollbar-thin" id="leftPanel">
+            <div class="text-xs text-gray-500 uppercase tracking-wider mb-2 font-semibold">Session en cours</div>
+            <div class="flex-1 space-y-1" id="sessionList">
+                <div class="text-gray-500 text-xs italic text-center py-4">Aucun solve dans cette session</div>
+            </div>
+            <div class="mt-2 pt-2 border-t border-[#2a2a2a] text-sm" id="ao5Display">
+                <span class="text-gray-500">Ao5:</span> <span class="font-mono text-gray-400">--</span>
+            </div>
+        </div>
+
+        <!-- CENTER PANEL -->
+        <div class="flex-1 flex flex-col items-center justify-center p-3 relative min-w-0" id="centerPanel">
+            <div class="w-full max-w-lg mb-2 text-center">
+                <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Scramble</p>
+                <p class="text-sm font-mono text-gray-300 leading-relaxed break-words select-all" id="scrambleText">Générez un scramble</p>
+                <canvas id="cubeCanvas" width="270" height="200" class="mx-auto mt-1 block"></canvas>
+            </div>
+            <div class="text-7xl sm:text-8xl md:text-9xl font-bold timer-display text-gray-300 my-3 tracking-tight select-none" id="timerDisplay">00:00.000</div>
+
+            <!-- Zone 1 doigt -->
+            <div id="touchZone" class="w-full max-w-md h-32 rounded-2xl bg-[#1c1c1c] border-2 border-[#333] cursor-pointer flex items-center justify-center text-gray-500 text-sm transition-all duration-150 mt-2" style="touch-action: none;">
+                <span id="touchZoneHint">Appuyez pour lancer l'inspection</span>
+            </div>
+
+            <!-- Zone 2 doigts agrandie -->
+            <div id="stackButtons" class="hidden w-full max-w-md h-40 mt-2 rounded-2xl overflow-hidden border-2 border-[#333]">
+                <div class="flex h-full">
+                    <div id="stackLeft" class="flex-1 h-full bg-[#1c1c1c] border-r border-[#444] cursor-pointer flex items-center justify-center text-gray-400 text-sm font-semibold">GAUCHE</div>
+                    <div id="stackRight" class="flex-1 h-full bg-[#1c1c1c] cursor-pointer flex items-center justify-center text-gray-400 text-sm font-semibold">DROITE</div>
+                </div>
+            </div>
+
+            <!-- Post-solve buttons -->
+            <div id="postSolveButtons" class="hidden flex-wrap gap-2 mt-3 justify-center">
+                <button class="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded-lg text-sm font-semibold btn-touch" id="btnPlus2">+2</button>
+                <button class="px-4 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-semibold btn-touch" id="btnDNF">DNF</button>
+                <button class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg text-sm btn-touch" id="btnDelete">Suppr.</button>
+                <button class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-bold btn-touch" id="btnNext">Suivant ✓</button>
+            </div>
+        </div>
+
+        <!-- RIGHT PANEL -->
+        <div class="flex-shrink-0 w-full lg:w-48 bg-[#141414] border-l border-[#2a2a2a] flex flex-col p-3 overflow-y-auto scrollbar-thin" id="rightPanel">
+            <div class="text-xs text-gray-500 uppercase tracking-wider mb-3 font-semibold">Statistiques</div>
+            <div class="space-y-3 text-sm">
+                <div>
+                    <span class="text-gray-500">Best Single:</span>
+                    <div class="font-mono text-green-400 text-lg font-bold" id="bestSingle">--</div>
+                </div>
+                <div>
+                    <span class="text-gray-500">Best Ao5:</span>
+                    <div class="font-mono text-green-400 text-lg font-bold" id="bestAo5">--</div>
+                </div>
+            </div>
+            <div class="mt-4 text-xs text-gray-500">
+                Utilisateur: <span class="text-gray-300 font-semibold" id="currentUserName">Défaut</span>
+            </div>
+            <div class="mt-auto pt-3 flex flex-col gap-2">
+                <button class="w-full py-2 bg-[#222] hover:bg-[#333] text-gray-300 rounded-lg text-xs font-semibold transition btn-touch" id="btnHistorique">📋 Historique</button>
+                <button class="w-full py-2 bg-[#222] hover:bg-[#333] text-gray-300 rounded-lg text-xs font-semibold transition btn-touch" id="btnStats">📊 Statistiques</button>
+                <button class="w-full py-2 bg-[#222] hover:bg-[#333] text-gray-300 rounded-lg text-xs font-semibold transition btn-touch" id="btnSettings">⚙️ Réglages</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALS -->
+    <div class="modal-overlay hidden" id="modalHistorique">
+        <div class="modal max-h-[80vh] overflow-y-auto scrollbar-thin">
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="text-lg font-bold">Historique</h3>
+                <button class="text-gray-400 hover:text-white text-2xl leading-none btn-touch" id="closeHistorique">&times;</button>
+            </div>
+            <div id="historiqueContent" class="space-y-3 text-sm"></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="modalStats">
+        <div class="modal">
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="text-lg font-bold">Statistiques</h3>
+                <button class="text-gray-400 hover:text-white text-2xl leading-none btn-touch" id="closeStats">&times;</button>
+            </div>
+            <div class="space-y-6">
+                <div><canvas id="chartSolvesPerDay" height="140"></canvas></div>
+                <div><canvas id="chartSingleEvolution" height="140"></canvas></div>
+                <div><canvas id="chartAo5Evolution" height="140"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="modalSettings">
+        <div class="modal">
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="text-lg font-bold">Réglages</h3>
+                <button class="text-gray-400 hover:text-white text-2xl leading-none btn-touch" id="closeSettings">&times;</button>
+            </div>
+            <div class="space-y-4 text-sm">
+                <div class="flex items-center justify-between">
+                    <label class="text-gray-400">Inspection 15s</label>
+                    <label class="switch">
+                        <input type="checkbox" id="inspectionToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div>
+                    <label class="block text-gray-400 mb-1">Mode de contrôle</label>
+                    <select id="controlMode" class="w-full bg-[#222] border border-[#444] rounded-lg px-3 py-2 text-white">
+                        <option value="1finger">1 doigt (zone centrale)</option>
+                        <option value="2fingers">2 doigts (Stackmat)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-gray-400 mb-1">Utilisateur actif</label>
+                    <select id="userSelect" class="w-full bg-[#222] border border-[#444] rounded-lg px-3 py-2 text-white"></select>
+                </div>
+                <div class="flex gap-2">
+                    <button id="btnAddUser" class="flex-1 py-2 bg-green-700 hover:bg-green-600 text-white rounded-lg text-xs font-semibold btn-touch">+ Ajouter</button>
+                    <button id="btnEditUser" class="flex-1 py-2 bg-blue-700 hover:bg-blue-600 text-white rounded-lg text-xs font-semibold btn-touch">✎ Modifier</button>
+                    <button id="btnDeleteUser" class="flex-1 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg text-xs font-semibold btn-touch">🗑 Supprimer</button>
+                </div>
+                <div class="border-t border-[#333] pt-3">
+                    <label class="block text-gray-400 mb-1">Sauvegarde / Restauration</label>
+                    <div class="flex gap-2">
+                        <button id="btnExport" class="flex-1 py-2 bg-[#222] hover:bg-[#333] text-gray-300 rounded-lg text-xs btn-touch">📥 Exporter JSON</button>
+                        <button id="btnImport" class="flex-1 py-2 bg-[#222] hover:bg-[#333] text-gray-300 rounded-lg text-xs btn-touch">📤 Importer JSON</button>
+                    </div>
+                    <input type="file" id="importFile" accept=".json" class="hidden">
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    (function() {
+        // ---------- CUBE & SCRAMBLE ----------
+        const FACES = ['U','D','F','B','R','L'];
+        const OPPOSITES = {U:'D',D:'U',F:'B',B:'F',R:'L',L:'R'};
+        const FACE_COLORS = {U:'#ffffff',D:'#eab308',F:'#22c55e',B:'#3b82f6',R:'#ef4444',L:'#f97316'};
+        const FACE_INDEX = {U:0,D:1,F:2,B:3,R:4,L:5};
+
+        function createSolvedCube() {
+            return [Array(9).fill('U'),Array(9).fill('D'),Array(9).fill('F'),Array(9).fill('B'),Array(9).fill('R'),Array(9).fill('L')];
+        }
+        function rotateFaceCW(f){ const arr=[...f]; return [arr[6],arr[3],arr[0],arr[7],arr[4],arr[1],arr[8],arr[5],arr[2]]; }
+        function rotateFaceCCW(f){ const arr=[...f]; return [arr[2],arr[5],arr[8],arr[1],arr[4],arr[7],arr[0],arr[3],arr[6]]; }
+        function rotateFace180(f){ const arr=[...f]; return [arr[8],arr[7],arr[6],arr[5],arr[4],arr[3],arr[2],arr[1],arr[0]]; }
+
+        function applyMove(cube, move) {
+            const face=move[0], mod=move.slice(1), fi=FACE_INDEX[face];
+            let newCube=cube.map(f=>[...f]);
+            if(mod===''||mod===' ') newCube[fi]=rotateFaceCW(newCube[fi]);
+            else if(mod==="'") newCube[fi]=rotateFaceCCW(newCube[fi]);
+            else if(mod==='2') newCube[fi]=rotateFace180(newCube[fi]);
+
+            const strips={
+                U:{adj:['B','R','F','L'],indices:[[0,1,2],[0,1,2],[0,1,2],[0,1,2]],dir:[0,0,0,0]},
+                D:{adj:['F','R','B','L'],indices:[[6,7,8],[6,7,8],[6,7,8],[6,7,8]],dir:[0,0,0,0]},
+                R:{adj:['U','B','D','F'],indices:[[2,5,8],[6,3,0],[2,5,8],[2,5,8]],dir:[0,1,0,0]},
+                L:{adj:['U','F','D','B'],indices:[[0,3,6],[0,3,6],[0,3,6],[8,5,2]],dir:[0,0,0,1]},
+                F:{adj:['U','R','D','L'],indices:[[6,7,8],[0,3,6],[2,1,0],[8,5,2]],dir:[0,0,1,1]},
+                B:{adj:['U','L','D','R'],indices:[[0,1,2],[0,3,6],[6,7,8],[8,5,2]],dir:[0,0,1,1]}
+            };
+            const strip=strips[face];
+            let values=strip.adj.map((adj,i)=>{
+                const afi=FACE_INDEX[adj];
+                return strip.indices[i].map(idx=>newCube[afi][idx]);
+            });
+            for(let i=0;i<values.length;i++) if(strip.dir[i]) values[i].reverse();
+            let shifted;
+            if(mod===''||mod===' ') shifted=[values[3],values[0],values[1],values[2]];
+            else if(mod==="'") shifted=[values[1],values[2],values[3],values[0]];
+            else shifted=[values[2],values[3],values[0],values[1]];
+            for(let i=0;i<shifted.length;i++) if(strip.dir[i]) shifted[i].reverse();
+            for(let i=0;i<strip.adj.length;i++){
+                const afi=FACE_INDEX[strip.adj[i]];
+                const idxs=strip.indices[i];
+                for(let j=0;j<idxs.length;j++) newCube[afi][idxs[j]]=shifted[i][j];
+            }
+            return newCube;
+        }
+
+        function generateScramble(len=20){
+            let moves=[], last=null;
+            for(let i=0;i<len;i++){
+                let avail=FACES.filter(f=>f!==last && !(last && OPPOSITES[f]===last && f<last));
+                const face=avail[Math.floor(Math.random()*avail.length)];
+                const mod=['',"'",'2'][Math.floor(Math.random()*3)];
+                moves.push(face+mod);
+                last=face;
+            }
+            return moves.join(' ');
+        }
+
+        function getScrambledCube(str){
+            const cube=createSolvedCube();
+            return str.trim().split(/\s+/).filter(m=>m).reduce((c,m)=>applyMove(c,m),cube);
+        }
+
+        // ---------- NET VIEW (espacement) ----------
+        function drawCubeNet(canvas, cube){
+            const ctx=canvas.getContext('2d');
+            const s=18, stickerGap=1, faceSize=3*s+2*stickerGap, faceGap=8;
+            const blockWidth=faceSize+faceGap;
+            const offsetX=12, offsetY=6;
+            ctx.fillStyle='#0f0f0f';
+            ctx.fillRect(0,0,canvas.width,canvas.height);
+            const layout={B:[1,0],L:[0,1],U:[1,1],R:[2,1],D:[3,1],F:[1,2]};
+            for(const [face,[col,row]] of Object.entries(layout)){
+                const fi=FACE_INDEX[face], faceData=cube[fi];
+                const bx=offsetX+col*blockWidth, by=offsetY+row*blockWidth;
+                for(let r=0;r<3;r++){
+                    for(let c=0;c<3;c++){
+                        const colorKey=faceData[r*3+c];
+                        ctx.fillStyle=FACE_COLORS[colorKey]||'#888';
+                        ctx.fillRect(bx+c*(s+stickerGap), by+r*(s+stickerGap), s, s);
+                        ctx.strokeStyle='#1a1a1a';
+                        ctx.lineWidth=0.8;
+                        ctx.strokeRect(bx+c*(s+stickerGap), by+r*(s+stickerGap), s, s);
+                    }
+                }
+                ctx.fillStyle='#555';
+                ctx.font='8px sans-serif';
+                ctx.textAlign='center';
+                ctx.fillText(face, bx+faceSize/2, by+faceSize+8);
+            }
+        }
+
+        // ---------- STORAGE ----------
+        const STORAGE_KEY='proCubeTimerData';
+        function defaultData(){
+            return {users:[{name:'Défaut',solves:[]}],currentUserIndex:0,controlMode:'1finger',inspectionEnabled:true};
+        }
+        function loadData(){
+            try{
+                const raw=localStorage.getItem(STORAGE_KEY);
+                if(raw){
+                    const data=JSON.parse(raw);
+                    if(!data.users||!Array.isArray(data.users)) return defaultData();
+                    if(data.users.length===0) data.users=[{name:'Défaut',solves:[]}];
+                    if(data.inspectionEnabled===undefined) data.inspectionEnabled=true;
+                    return data;
+                }
+            }catch(e){}
+            return defaultData();
+        }
+        function saveData(data){ try{localStorage.setItem(STORAGE_KEY,JSON.stringify(data));}catch(e){alert('Erreur de stockage.');} }
+        let appData=loadData();
+
+        function getCurrentUser(){
+            if(appData.currentUserIndex>=appData.users.length) appData.currentUserIndex=0;
+            if(!appData.users.length){ appData.users=[{name:'Défaut',solves:[]}]; appData.currentUserIndex=0; }
+            return appData.users[appData.currentUserIndex];
+        }
+        function getCurrentSolves(){ return getCurrentUser().solves; }
+        function addSolve(obj){ getCurrentUser().solves.push(obj); saveData(appData); }
+        function deleteSolve(idx){ getCurrentUser().solves.splice(idx,1); saveData(appData); }
+        function deleteSession(start,count){ getCurrentUser().solves.splice(start,count); saveData(appData); }
+
+        // ---------- TIMER STATE ----------
+        const timerDisplay=document.getElementById('timerDisplay');
+        const touchZone=document.getElementById('touchZone');
+        const touchZoneHint=document.getElementById('touchZoneHint');
+        const stackButtons=document.getElementById('stackButtons');
+        const stackLeft=document.getElementById('stackLeft');
+        const stackRight=document.getElementById('stackRight');
+        const postSolveButtons=document.getElementById('postSolveButtons');
+        const scrambleText=document.getElementById('scrambleText');
+        const cubeCanvas=document.getElementById('cubeCanvas');
+        const sessionList=document.getElementById('sessionList');
+        const ao5Display=document.getElementById('ao5Display');
+        const bestSingleEl=document.getElementById('bestSingle');
+        const bestAo5El=document.getElementById('bestAo5');
+        const currentUserNameEl=document.getElementById('currentUserName');
+
+        let timerState='idle';
+        let inspectionStartTime=0, inspectionInterval=null;
+        let holdTimeoutId=null;
+        let inspectionPenalty=false, inspectionDNF=false;
+        let solveStartTime=0, chronoInterval=null;
+        let currentElapsedMs=0, currentScramble='';
+        let pendingSolveTime=null, pendingPenalty=null;
+        let leftPressed=false, rightPressed=false, bothPressedEver=false;
+        let ignoreNextTouchEnd=false;
+        let touchStartTimestamp=0;
+
+        function formatTime(ms){
+            if(ms===null||ms===undefined||isNaN(ms)) return '--:--.---';
+            if(ms===Infinity) return 'DNF';
+            const sec=ms/1000, min=Math.floor(sec/60), s=sec%60, si=Math.floor(s), ms2=Math.floor((s-si)*1000);
+            return `${String(min).padStart(2,'0')}:${String(si).padStart(2,'0')}.${String(ms2).padStart(3,'0')}`;
+        }
+        function formatTimeShort(ms){
+            if(ms===null||ms===undefined||isNaN(ms)) return '--';
+            if(ms===Infinity) return 'DNF';
+            const sec=ms/1000, min=Math.floor(sec/60), s=sec%60, si=Math.floor(s), ms2=Math.floor((s-si)*1000);
+            if(min>0) return `${min}:${String(si).padStart(2,'0')}.${String(ms2).padStart(3,'0')}`;
+            return `${si}.${String(ms2).padStart(3,'0')}`;
+        }
+
+        function updateTimerDisplay(ms,state){
+            timerDisplay.textContent=formatTime(ms);
+            timerDisplay.classList.remove('timer-ready','timer-inspection','timer-running');
+            if(state==='ready') timerDisplay.classList.add('timer-ready');
+            if(state==='inspection'||state==='holding') timerDisplay.classList.add('timer-inspection');
+            if(state==='running') timerDisplay.classList.add('timer-running');
+        }
+
+        function resetTimerUI(){
+            timerState='idle'; currentElapsedMs=0; inspectionPenalty=false; inspectionDNF=false;
+            pendingSolveTime=null; pendingPenalty=null;
+            updateTimerDisplay(0,'idle'); updateTouchHint();
+            touchZone.classList.remove('bg-green-900','border-green-500');
+            touchZone.style.background='#1c1c1c'; touchZone.style.borderColor='#333';
+            stackLeft.classList.remove('pressed','ready'); stackRight.classList.remove('pressed','ready');
+            postSolveButtons.classList.add('hidden');
+            leftPressed=rightPressed=false; bothPressedEver=false; ignoreNextTouchEnd=false;
+            clearAllTimers();
+        }
+        function clearAllTimers(){
+            if(inspectionInterval) clearInterval(inspectionInterval);
+            if(holdTimeoutId) clearTimeout(holdTimeoutId);
+            if(chronoInterval) clearInterval(chronoInterval);
+            inspectionInterval=holdTimeoutId=chronoInterval=null;
+        }
+        function updateTouchHint(){
+            if(timerState==='idle') touchZoneHint.textContent=appData.inspectionEnabled?'Appuyez pour lancer l\'inspection':'Maintenez pour démarrer';
+            else if(timerState==='inspection') touchZoneHint.textContent='Maintenez pour démarrer...';
+            else if(timerState==='holding') touchZoneHint.textContent='Restez appuyé...';
+            else if(timerState==='ready') touchZoneHint.textContent='RELÂCHEZ !';
+            else if(timerState==='running') touchZoneHint.textContent='Appuyez pour arrêter';
+            else if(timerState==='stopped') touchZoneHint.textContent='Choisissez une action';
+        }
+
+        function startInspection(){
+            clearAllTimers();
+            timerState='inspection'; inspectionStartTime=performance.now();
+            inspectionPenalty=inspectionDNF=false; currentElapsedMs=0;
+            updateTimerDisplay(15000,'inspection'); updateTouchHint();
+            touchZone.style.background='#1c1c1c'; touchZone.style.borderColor='#fbbf24';
+            stackLeft.classList.remove('pressed','ready'); stackRight.classList.remove('pressed','ready');
+            postSolveButtons.classList.add('hidden');
+            leftPressed=rightPressed=bothPressedEver=false;
+            inspectionInterval=setInterval(()=>{
+                const elapsed=performance.now()-inspectionStartTime;
+                const remaining=15000-elapsed;
+                if(remaining>0) updateTimerDisplay(Math.ceil(remaining),'inspection');
+                else if(remaining>-2000){ inspectionPenalty=true; updateTimerDisplay(0,'inspection'); }
+                else{
+                    inspectionDNF=inspectionPenalty=true; updateTimerDisplay(0,'inspection');
+                    clearInterval(inspectionInterval); inspectionInterval=null;
+                    timerState='stopped'; pendingSolveTime=0; pendingPenalty='DNF';
+                    updateTimerDisplay(0,'stopped'); showPostSolve();
+                }
+            },50);
+        }
+
+        function startHolding(){
+            if(timerState!=='inspection' && !(timerState==='idle' && !appData.inspectionEnabled)) return;
+            clearTimeout(holdTimeoutId);
+            timerState='holding'; updateTouchHint();
+            touchZone.style.background='#1c1c1c'; touchZone.style.borderColor='#fbbf24';
+            holdTimeoutId=setTimeout(()=>{
+                if(timerState==='holding'){
+                    timerState='ready'; updateTimerDisplay(0,'ready'); updateTouchHint();
+                    touchZone.style.background='#14532d'; touchZone.style.borderColor='#4ade80';
+                    stackLeft.classList.add('ready'); stackRight.classList.add('ready');
+                    stackLeft.classList.remove('pressed'); stackRight.classList.remove('pressed');
+                }
+            },500);
+        }
+
+        function cancelHolding(){
+            if(timerState==='holding'){
+                clearTimeout(holdTimeoutId); holdTimeoutId=null;
+                if(appData.inspectionEnabled){ timerState='inspection'; touchZone.style.borderColor='#fbbf24'; }
+                else { timerState='idle'; touchZone.style.borderColor='#333'; }
+                updateTouchHint(); touchZone.style.background='#1c1c1c';
+                stackLeft.classList.remove('pressed','ready'); stackRight.classList.remove('pressed','ready');
+            }
+        }
+
+        function startSolving(){
+            clearAllTimers();
+            timerState='running'; solveStartTime=performance.now(); currentElapsedMs=0;
+            updateTimerDisplay(0,'running'); updateTouchHint();
+            touchZone.style.background='#1c1c1c'; touchZone.style.borderColor='#ef4444';
+            stackLeft.classList.remove('pressed','ready'); stackRight.classList.remove('pressed','ready');
+            postSolveButtons.classList.add('hidden');
+            leftPressed=rightPressed=bothPressedEver=false;
+            ignoreNextTouchEnd=true; setTimeout(()=>{ignoreNextTouchEnd=false;},150);
+            chronoInterval=setInterval(()=>{
+                currentElapsedMs=performance.now()-solveStartTime;
+                updateTimerDisplay(currentElapsedMs,'running');
+            },30);
+        }
+
+        function stopSolving(){
+            if(timerState!=='running') return;
+            clearAllTimers();
+            timerState='stopped'; currentElapsedMs=performance.now()-solveStartTime;
+            let finalTime=currentElapsedMs; pendingPenalty=null;
+            if(inspectionDNF){ pendingPenalty='DNF'; finalTime=Infinity; }
+            else if(inspectionPenalty && appData.inspectionEnabled){ pendingPenalty='+2'; finalTime+=2000; }
+            pendingSolveTime=finalTime;
+            updateTimerDisplay(finalTime,'stopped'); showPostSolve();
+        }
+
+        function showPostSolve(){
+            postSolveButtons.classList.remove('hidden'); updateTouchHint();
+            touchZone.style.background='#1c1c1c'; touchZone.style.borderColor='#555';
+            stackLeft.classList.remove('pressed','ready'); stackRight.classList.remove('pressed','ready');
+        }
+
+        function recordSolve(penaltyOverride){
+            let time=pendingSolveTime!==null?pendingSolveTime:currentElapsedMs;
+            let penalty=penaltyOverride||pendingPenalty;
+            if(penalty==='DNF') time=Infinity;
+            if(penalty==='+2' && time!==Infinity) time+=2000;
+            const obj={time,rawTime:pendingSolveTime!==null?pendingSolveTime:currentElapsedMs,penalty,scramble:currentScramble,date:new Date().toISOString()};
+            addSolve(obj);
+            pendingSolveTime=null; pendingPenalty=null;
+            resetTimerUI(); generateNewScramble(); updateAllUI();
+        }
+        function discardSolve(){
+            pendingSolveTime=null; pendingPenalty=null;
+            resetTimerUI(); generateNewScramble(); updateAllUI();
+        }
+
+        // ---------- EVENT HANDLERS ----------
+        function getControlMode(){ return appData.controlMode||'1finger'; }
+        function isTwoFinger(){ return getControlMode()==='2fingers'; }
+        function updateControlModeUI(){
+            if(isTwoFinger()){
+                touchZone.classList.add('hidden'); stackButtons.classList.remove('hidden');
+            }else{
+                touchZone.classList.remove('hidden'); stackButtons.classList.add('hidden');
+            }
+        }
+
+        function handleTouchStartMain(e){
+            e.preventDefault(); if(isTwoFinger()) return;
+            if(timerState==='idle'){
+                touchStartTimestamp=performance.now();
+                if(!appData.inspectionEnabled) startHolding();
+            }else if(timerState==='inspection') startHolding();
+            else if(timerState==='running' && !ignoreNextTouchEnd) stopSolving();
+        }
+        function handleTouchEndMain(e){
+            e.preventDefault(); if(isTwoFinger()) return;
+            if(ignoreNextTouchEnd){ ignoreNextTouchEnd=false; return; }
+            if(timerState==='idle' && appData.inspectionEnabled){
+                if(performance.now()-touchStartTimestamp<500) startInspection();
+            }else if(timerState==='holding') cancelHolding();
+            else if(timerState==='ready') startSolving();
+            touchStartTimestamp=0;
+        }
+
+        function handleStackTouchStart(side,e){
+            e.preventDefault(); if(!isTwoFinger()) return;
+            if(side==='left') leftPressed=true; else rightPressed=true;
+            updateStackVisuals();
+            if(leftPressed && rightPressed){
+                bothPressedEver=true;
+                if(timerState==='idle'){
+                    touchStartTimestamp=performance.now();
+                    if(!appData.inspectionEnabled) startHolding();
+                }else if(timerState==='inspection') startHolding();
+                else if(timerState==='running' && !ignoreNextTouchEnd) stopSolving();
+            }
+        }
+        function handleStackTouchEnd(side,e){
+            e.preventDefault(); if(!isTwoFinger()) return;
+            if(side==='left') leftPressed=false; else rightPressed=false;
+            updateStackVisuals();
+            if(ignoreNextTouchEnd){ if(!leftPressed&&!rightPressed) ignoreNextTouchEnd=false; return; }
+            if(!leftPressed && !rightPressed && bothPressedEver){
+                bothPressedEver=false;
+                if(timerState==='idle' && appData.inspectionEnabled){
+                    if(performance.now()-touchStartTimestamp<500) startInspection();
+                }else if(timerState==='holding') cancelHolding();
+                else if(timerState==='ready') startSolving();
+            }else if(timerState==='holding' && (!leftPressed||!rightPressed)) cancelHolding();
+            touchStartTimestamp=0;
+        }
+        function updateStackVisuals(){
+            if(leftPressed) stackLeft.classList.add('pressed'); else stackLeft.classList.remove('pressed','ready');
+            if(rightPressed) stackRight.classList.add('pressed'); else stackRight.classList.remove('pressed','ready');
+            if(leftPressed&&rightPressed&&timerState==='ready'){
+                stackLeft.classList.add('ready'); stackRight.classList.add('ready');
+            }
+        }
+
+        touchZone.addEventListener('touchstart',handleTouchStartMain,{passive:false});
+        touchZone.addEventListener('touchend',handleTouchEndMain,{passive:false});
+        touchZone.addEventListener('touchcancel',e=>{e.preventDefault();cancelHolding();leftPressed=rightPressed=false;updateStackVisuals();});
+        touchZone.addEventListener('mousedown',e=>{e.preventDefault();handleTouchStartMain(e);});
+        touchZone.addEventListener('mouseup',e=>{e.preventDefault();handleTouchEndMain(e);});
+        touchZone.addEventListener('mouseleave',()=>{if(timerState==='holding') cancelHolding();});
+
+        stackLeft.addEventListener('touchstart',e=>handleStackTouchStart('left',e),{passive:false});
+        stackLeft.addEventListener('touchend',e=>handleStackTouchEnd('left',e),{passive:false});
+        stackLeft.addEventListener('touchcancel',()=>{leftPressed=false;updateStackVisuals();cancelHolding();});
+        stackLeft.addEventListener('mousedown',e=>{e.preventDefault();handleStackTouchStart('left',e);});
+        stackLeft.addEventListener('mouseup',e=>{e.preventDefault();handleStackTouchEnd('left',e);});
+        stackLeft.addEventListener('mouseleave',()=>{leftPressed=false;updateStackVisuals();if(timerState==='holding')cancelHolding();});
+
+        stackRight.addEventListener('touchstart',e=>handleStackTouchStart('right',e),{passive:false});
+        stackRight.addEventListener('touchend',e=>handleStackTouchEnd('right',e),{passive:false});
+        stackRight.addEventListener('touchcancel',()=>{rightPressed=false;updateStackVisuals();cancelHolding();});
+        stackRight.addEventListener('mousedown',e=>{e.preventDefault();handleStackTouchStart('right',e);});
+        stackRight.addEventListener('mouseup',e=>{e.preventDefault();handleStackTouchEnd('right',e);});
+        stackRight.addEventListener('mouseleave',()=>{rightPressed=false;updateStackVisuals();if(timerState==='holding')cancelHolding();});
+
+        document.getElementById('btnPlus2').addEventListener('click',()=>recordSolve('+2'));
+        document.getElementById('btnDNF').addEventListener('click',()=>recordSolve('DNF'));
+        document.getElementById('btnDelete').addEventListener('click',()=>discardSolve());
+        document.getElementById('btnNext').addEventListener('click',()=>recordSolve(null));
+
+        // ---------- SCRAMBLE ----------
+        function generateNewScramble(){
+            currentScramble=generateScramble(20);
+            scrambleText.textContent=currentScramble;
+            drawCubeNet(cubeCanvas,getScrambledCube(currentScramble));
+        }
+
+        // ---------- AO5 ----------
+        function calcAo5(times){
+            if(times.length<5) return null;
+            const last5=times.slice(-5);
+            let dnf=0, nums=[];
+            for(const t of last5){
+                if(t===Infinity||t>=1e10){ dnf++; nums.push(Infinity); }
+                else nums.push(t);
+            }
+            if(dnf>=2) return {value:Infinity,bestIdx:-1,worstIdx:-1,dnf:true};
+            let bi=0,wi=0;
+            for(let i=1;i<nums.length;i++){
+                if(nums[i]<nums[bi]) bi=i;
+                if(nums[i]>nums[wi]||nums[i]===Infinity) wi=i;
+            }
+            let sum=0, cnt=0;
+            for(let i=0;i<nums.length;i++){
+                if(i!==bi && i!==wi){
+                    if(nums[i]===Infinity) return {value:Infinity,bestIdx:bi,worstIdx:wi,dnf:true};
+                    sum+=nums[i]; cnt++;
+                }
+            }
+            return cnt?{value:sum/cnt,bestIdx:bi,worstIdx:wi,dnf:false}:{value:Infinity,bestIdx:bi,worstIdx:wi,dnf:true};
+        }
+
+        function getBestSingle(solves){
+            return solves.reduce((best,s)=>s.time<best&&s.penalty!=='DNF'?s.time:best,Infinity);
+        }
+        function getBestAo5(solves){
+            if(solves.length<5) return null;
+            let best=Infinity;
+            for(let i=4;i<solves.length;i++){
+                const win=solves.slice(i-4,i+1).map(s=>s.penalty==='DNF'?Infinity:s.time);
+                const ao5=calcAo5(win);
+                if(ao5&&!ao5.dnf&&ao5.value<best) best=ao5.value;
+            }
+            return best===Infinity?null:best;
+        }
+
+        // ---------- UI UPDATES ----------
+        function updateSessionList(){
+            const solves=getCurrentSolves();
+            const total=solves.length;
+            const sessionSize=5;
+            const currentSessionStart=total===0?0:Math.floor((total-1)/sessionSize)*sessionSize;
+            const currentSolves=solves.slice(currentSessionStart);
+            const timesInSession=currentSolves.map(s=>s.penalty==='DNF'?Infinity:s.time);
+            let bestIdx=-1,worstIdx=-1;
+            if(timesInSession.length>=2){
+                let b=0,w=0;
+                for(let i=1;i<timesInSession.length;i++){
+                    const ti=timesInSession[i]===Infinity?Number.MAX_SAFE_INTEGER:timesInSession[i];
+                    const tb=timesInSession[b]===Infinity?Number.MAX_SAFE_INTEGER:timesInSession[b];
+                    const tw=timesInSession[w]===Infinity?Number.MAX_SAFE_INTEGER:timesInSession[w];
+                    if(ti<tb) b=i;
+                    if(ti>tw) w=i;
+                }
+                bestIdx=b; worstIdx=w;
+            }
+            let html='';
+            if(currentSolves.length===0){
+                html='<div class="text-gray-500 text-xs italic text-center py-4">Aucun solve dans cette session</div>';
+            }else{
+                for(let i=0;i<currentSolves.length;i++){
+                    const s=currentSolves[i];
+                    let cls='session-row';
+                    if(timesInSession.length>=2){
+                        if(i===bestIdx) cls+=' best';
+                        if(i===worstIdx) cls+=' worst';
+                    }
+                    const timeStr=s.penalty==='DNF'?'DNF':formatTimeShort(s.time)+(s.penalty==='+2'?'+':'');
+                    html+=`<div class="${cls} flex justify-between text-xs"><span>#${currentSessionStart+i+1}</span><span class="font-mono">${timeStr}</span></div>`;
+                }
+            }
+            sessionList.innerHTML=html;
+
+            // Ao5 de la session courante si >=5
+            if(currentSolves.length>=5){
+                const ao5=calcAo5(currentSolves.map(s=>s.penalty==='DNF'?Infinity:s.time));
+                if(ao5&&ao5.dnf) ao5Display.innerHTML='<span class="text-gray-500">Ao5:</span> <span class="font-mono text-red-400 font-bold">DNF</span>';
+                else if(ao5) ao5Display.innerHTML=`<span class="text-gray-500">Ao5:</span> <span class="font-mono text-green-400 font-bold">${formatTimeShort(ao5.value)}</span>`;
+            }else{
+                ao5Display.innerHTML=`<span class="text-gray-500">Ao5:</span> <span class="font-mono text-gray-400">${currentSolves.length}/5</span>`;
+            }
+        }
+
+        function updateBestStats(){
+            const solves=getCurrentSolves();
+            const bs=getBestSingle(solves);
+            const ba=getBestAo5(solves);
+            bestSingleEl.textContent=bs!==Infinity?formatTimeShort(bs):'--';
+            bestAo5El.textContent=ba!==null?formatTimeShort(ba):'--';
+        }
+        function updateCurrentUserName(){ currentUserNameEl.textContent=getCurrentUser().name; }
+        function updateAllUI(){
+            updateSessionList(); updateBestStats(); updateCurrentUserName(); updateControlModeUI(); updateUserSelect();
+        }
+
+        // ---------- USER MANAGEMENT ----------
+        function updateUserSelect(){
+            const sel=document.getElementById('userSelect');
+            if(!sel) return;
+            sel.innerHTML='';
+            for(let i=0;i<appData.users.length;i++){
+                const opt=document.createElement('option');
+                opt.value=i; opt.textContent=appData.users[i].name;
+                if(i===appData.currentUserIndex) opt.selected=true;
+                sel.appendChild(opt);
+            }
+        }
+        document.getElementById('userSelect').addEventListener('change',function(){
+            appData.currentUserIndex=parseInt(this.value);
+            saveData(appData); resetTimerUI(); generateNewScramble(); updateAllUI();
+        });
+        document.getElementById('btnAddUser').addEventListener('click',()=>{
+            if(appData.users.length>=5){ alert('Maximum 5 utilisateurs.'); return; }
+            const name=prompt('Nom du nouvel utilisateur :');
+            if(name&&name.trim()){
+                appData.users.push({name:name.trim(),solves:[]});
+                appData.currentUserIndex=appData.users.length-1;
+                saveData(appData); resetTimerUI(); generateNewScramble(); updateAllUI();
+            }
+        });
+        document.getElementById('btnEditUser').addEventListener('click',()=>{
+            const user=getCurrentUser();
+            const name=prompt('Modifier le nom :',user.name);
+            if(name&&name.trim()){ user.name=name.trim(); saveData(appData); updateAllUI(); }
+        });
+        document.getElementById('btnDeleteUser').addEventListener('click',()=>{
+            if(appData.users.length<=1){ alert('Vous devez avoir au moins un utilisateur.'); return; }
+            if(confirm(`Supprimer l'utilisateur "${getCurrentUser().name}" ?`)){
+                appData.users.splice(appData.currentUserIndex,1);
+                if(appData.currentUserIndex>=appData.users.length) appData.currentUserIndex=appData.users.length-1;
+                saveData(appData); resetTimerUI(); generateNewScramble(); updateAllUI();
+            }
+        });
+        document.getElementById('controlMode').addEventListener('change',function(){
+            appData.controlMode=this.value; saveData(appData); resetTimerUI(); updateControlModeUI();
+        });
+        document.getElementById('inspectionToggle').addEventListener('change',function(){
+            appData.inspectionEnabled=this.checked; saveData(appData); resetTimerUI(); updateTouchHint();
+        });
+
+        // ---------- MODALS ----------
+        function openModal(id){ document.getElementById(id).classList.remove('hidden'); }
+        function closeModal(id){ document.getElementById(id).classList.add('hidden'); }
+        document.getElementById('btnHistorique').addEventListener('click',()=>{buildHistorique();openModal('modalHistorique');});
+        document.getElementById('closeHistorique').addEventListener('click',()=>closeModal('modalHistorique'));
+        document.getElementById('btnStats').addEventListener('click',()=>{buildStats();openModal('modalStats');});
+        document.getElementById('closeStats').addEventListener('click',()=>closeModal('modalStats'));
+        document.getElementById('btnSettings').addEventListener('click',()=>{
+            updateUserSelect();
+            document.getElementById('controlMode').value=appData.controlMode||'1finger';
+            document.getElementById('inspectionToggle').checked=appData.inspectionEnabled!==false;
+            openModal('modalSettings');
+        });
+        document.getElementById('closeSettings').addEventListener('click',()=>closeModal('modalSettings'));
+        document.querySelectorAll('.modal-overlay').forEach(ov=>ov.addEventListener('click',e=>{if(e.target===ov)ov.classList.add('hidden');}));
+
+        // ---------- HISTORIQUE (inclut session courante si complète) ----------
+        function buildHistorique(){
+            const container=document.getElementById('historiqueContent');
+            const solves=getCurrentSolves();
+            if(solves.length===0){
+                container.innerHTML='<p class="text-gray-500 text-center py-4">Aucun solve enregistré.</p>';
+                return;
+            }
+            const sessionSize=5;
+            const total=solves.length;
+            // Toutes les sessions complètes, y compris la session courante si elle est complète
+            const completeSessions=[];
+            for(let i=0;i+sessionSize<=total;i+=sessionSize){
+                completeSessions.push(solves.slice(i,i+sessionSize));
+            }
+            // Si la dernière session incomplète n'est pas incluse, on l'ignore (elle reste dans la session en cours)
+            let html='';
+            completeSessions.forEach((session,idx)=>{
+                const times=session.map(s=>s.penalty==='DNF'?Infinity:s.time);
+                const ao5=calcAo5(times);
+                const ao5Str=ao5?(ao5.dnf?'DNF':formatTimeShort(ao5.value)):'--';
+                html+=`<div class="bg-[#1a1a1a] rounded-lg p-3 border border-[#2a2a2a]">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-xs text-gray-400 font-semibold">Session ${idx+1}</span>
+                        <span class="text-xs font-mono text-green-400">Ao5: ${ao5Str}</span>
+                        <button class="text-red-400 hover:text-red-300 text-xs btn-touch ml-2" data-delete-session="${idx*sessionSize}">🗑 Session</button>
+                    </div>`;
+                session.forEach((s,i)=>{
+                    const globalIdx=idx*sessionSize+i;
+                    const timeStr=s.penalty==='DNF'?'DNF':formatTimeShort(s.time)+(s.penalty==='+2'?'+':'');
+                    const dateStr=new Date(s.date).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+                    html+=`<div class="flex justify-between items-center text-xs py-1 border-t border-[#222]">
+                        <span class="text-gray-500">#${globalIdx+1} - ${dateStr}</span>
+                        <span class="font-mono">${timeStr}</span>
+                        <span class="text-gray-600 text-[10px] truncate max-w-[120px] ml-2">${s.scramble?s.scramble.substring(0,25)+'...':''}</span>
+                        <button class="text-red-500 hover:text-red-400 text-[10px] ml-2 btn-touch" data-delete-solve="${globalIdx}">✕</button>
+                    </div>`;
+                });
+                html+='</div>';
+            });
+            if(completeSessions.length===0) html+='<p class="text-gray-500 text-center py-2">Aucune session complète pour le moment.</p>';
+            container.innerHTML=html;
+
+            container.querySelectorAll('[data-delete-solve]').forEach(btn=>btn.addEventListener('click',function(){
+                if(confirm('Supprimer ce solve ?')){
+                    deleteSolve(parseInt(this.getAttribute('data-delete-solve')));
+                    buildHistorique(); updateAllUI();
+                }
+            }));
+            container.querySelectorAll('[data-delete-session]').forEach(btn=>btn.addEventListener('click',function(){
+                const start=parseInt(this.getAttribute('data-delete-session'));
+                const count=sessionSize;
+                if(confirm(`Supprimer la session de ${count} solves ?`)){
+                    deleteSession(start,count);
+                    buildHistorique(); updateAllUI();
+                }
+            }));
+        }
+
+        // ---------- STATS (3 graphiques) ----------
+        let chartSolvesPerDay=null, chartSingleEvo=null, chartAo5Evo=null;
+
+        function buildStats(){
+            const solves=getCurrentSolves();
+            // 1. Solves par jour
+            const daily={};
+            solves.forEach(s=>{
+                const d=new Date(s.date).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'2-digit'});
+                daily[d]=(daily[d]||0)+1;
+            });
+            const days=Object.keys(daily).sort((a,b)=>new Date(a.split('/').reverse().join('-'))-new Date(b.split('/').reverse().join('-')));
+            const counts=days.map(d=>daily[d]);
+
+            const ctx1=document.getElementById('chartSolvesPerDay').getContext('2d');
+            if(chartSolvesPerDay) chartSolvesPerDay.destroy();
+            chartSolvesPerDay=new Chart(ctx1,{
+                type:'bar',
+                data:{labels:days,datasets:[{label:'Solves/jour',data:counts,backgroundColor:'#4ade80',borderRadius:4}]},
+                options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+                    scales:{x:{ticks:{color:'#aaa',font:{size:10}},grid:{color:'#2a2a2a'}},
+                        y:{ticks:{color:'#aaa',stepSize:1},grid:{color:'#2a2a2a'},beginAtZero:true}}}
+            });
+
+            // 2. Évolution single (chaque solve)
+            const singleData=solves.map((s,i)=>({
+                x:new Date(s.date).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}),
+                y:s.penalty==='DNF'?null:s.time/1000
+            }));
+            const ctx2=document.getElementById('chartSingleEvolution').getContext('2d');
+            if(chartSingleEvo) chartSingleEvo.destroy();
+            chartSingleEvo=new Chart(ctx2,{
+                type:'line',
+                data:{
+                    datasets:[{
+                        label:'Temps (s)',
+                        data:singleData,
+                        borderColor:'#f87171',
+                        backgroundColor:'rgba(248,113,113,0.1)',
+                        fill:false,
+                        tension:0.2,
+                        pointRadius:2,
+                        pointBackgroundColor:'#f87171',
+                        spanGaps:false
+                    }]
+                },
+                options:{
+                    responsive:true, maintainAspectRatio:false,
+                    plugins:{legend:{display:false}},
+                    scales:{
+                        x:{type:'category',labels:singleData.map(d=>d.x),ticks:{color:'#aaa',font:{size:9},maxRotation:45},grid:{color:'#2a2a2a'}},
+                        y:{ticks:{color:'#aaa',callback:v=>v.toFixed(1)+'s'},grid:{color:'#2a2a2a'},beginAtZero:false}
+                    }
+                }
+            });
+
+            // 3. Évolution Ao5
+            const ao5Data=[];
+            if(solves.length>=5){
+                for(let i=4;i<solves.length;i++){
+                    const win=solves.slice(i-4,i+1).map(s=>s.penalty==='DNF'?Infinity:s.time);
+                    const ao5=calcAo5(win);
+                    const day=new Date(solves[i].date).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'2-digit'});
+                    if(ao5&&!ao5.dnf) ao5Data.push({x:day,y:ao5.value/1000});
+                    else if(ao5&&ao5.dnf) ao5Data.push({x:day,y:null});
+                }
+            }
+            const ctx3=document.getElementById('chartAo5Evolution').getContext('2d');
+            if(chartAo5Evo) chartAo5Evo.destroy();
+            chartAo5Evo=new Chart(ctx3,{
+                type:'line',
+                data:{
+                    datasets:[{
+                        label:'Ao5 (s)',
+                        data:ao5Data,
+                        borderColor:'#fbbf24',
+                        backgroundColor:'rgba(251,191,36,0.1)',
+                        fill:true,
+                        tension:0.3,
+                        pointRadius:3,
+                        pointBackgroundColor:'#fbbf24',
+                        spanGaps:false
+                    }]
+                },
+                options:{
+                    responsive:true, maintainAspectRatio:false,
+                    plugins:{legend:{display:false}},
+                    scales:{
+                        x:{type:'category',labels:ao5Data.map(d=>d.x),ticks:{color:'#aaa',font:{size:9},maxRotation:45},grid:{color:'#2a2a2a'}},
+                        y:{ticks:{color:'#aaa',callback:v=>v.toFixed(1)+'s'},grid:{color:'#2a2a2a'},beginAtZero:false}
+                    }
+                }
+            });
+        }
+
+        // ---------- EXPORT/IMPORT ----------
+        document.getElementById('btnExport').addEventListener('click',()=>{
+            const blob=new Blob([JSON.stringify(appData,null,2)],{type:'application/json'});
+            const a=document.createElement('a');
+            a.href=URL.createObjectURL(blob); a.download='proCubeTimer_backup.json'; a.click();
+            URL.revokeObjectURL(a.href);
+        });
+        document.getElementById('btnImport').addEventListener('click',()=>document.getElementById('importFile').click());
+        document.getElementById('importFile').addEventListener('change',function(){
+            const file=this.files[0]; if(!file) return;
+            const reader=new FileReader();
+            reader.onload=function(e){
+                try{
+                    const data=JSON.parse(e.target.result);
+                    if(!data.users||!Array.isArray(data.users)) throw new Error('Format invalide');
+                    if(data.users.length===0) data.users=[{name:'Défaut',solves:[]}];
+                    if(data.inspectionEnabled===undefined) data.inspectionEnabled=true;
+                    if(confirm('Importer ces données ? Cela remplacera toutes les données actuelles.')){
+                        appData=data;
+                        if(appData.currentUserIndex>=appData.users.length) appData.currentUserIndex=0;
+                        saveData(appData); resetTimerUI(); generateNewScramble(); updateAllUI();
+                        alert('Import réussi.');
+                    }
+                }catch(err){alert('Fichier JSON invalide.');}
+            };
+            reader.readAsText(file); this.value='';
+        });
+
+        // ---------- INIT ----------
+        function init(){
+            if(appData.currentUserIndex>=appData.users.length) appData.currentUserIndex=0;
+            if(!appData.users.length){ appData.users=[{name:'Défaut',solves:[]}]; appData.currentUserIndex=0; }
+            document.getElementById('controlMode').value=appData.controlMode||'1finger';
+            document.getElementById('inspectionToggle').checked=appData.inspectionEnabled!==false;
+            updateAllUI(); updateControlModeUI(); generateNewScramble(); resetTimerUI();
+        }
+        init();
+        window.addEventListener('resize',()=>{if(currentScramble)drawCubeNet(cubeCanvas,getScrambledCube(currentScramble));});
+        document.addEventListener('dblclick',e=>{if(e.target.closest('button,.btn-touch,#touchZone,.stack-zone'))e.preventDefault();},{passive:false});
+    })();
+</script>
+</body>
+</html>
